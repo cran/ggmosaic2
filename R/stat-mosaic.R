@@ -11,11 +11,14 @@
 stat_mosaic <- function(mapping = NULL, data = NULL, geom = "mosaic",
                         position = "identity", na.rm = FALSE,  divider = mosaic(),
                         show.legend = NA, inherit.aes = TRUE, offset = 0.01,
-                        expected = NULL, ...)
+                        expected = NULL, area = c("observed", "expected"),
+                        residuals_type = c("pearson", "deviance", "rstandard"), ...)
 {
   divider_missing <- missing(divider)
   offset_missing <- missing(offset)
   expected_missing <- missing(expected)
+  area <- mosaic_area_param(area, missing(area))
+  residuals_type <- mosaic_residuals_type_param(residuals_type, missing(residuals_type))
 
   mosaic_layer(
     data = data,
@@ -31,12 +34,16 @@ stat_mosaic <- function(mapping = NULL, data = NULL, geom = "mosaic",
       divider = if (divider_missing) .mosaic_inherit_setting else divider,
       offset = if (offset_missing) .mosaic_inherit_setting else offset,
       expected = if (expected_missing) .mosaic_inherit_setting else expected,
+      area = area,
+      residuals_type = residuals_type,
       ...
     ),
     setting_defaults = list(
       divider = mosaic(),
       offset = 0.01,
-      expected = NULL
+      expected = NULL,
+      area = "observed",
+      residuals_type = "pearson"
     )
   )
 }
@@ -92,9 +99,12 @@ StatMosaic <- ggplot2::ggproto(
   },
 
   compute_panel = function(self, data, scales, na.rm=FALSE, divider, offset,
-                           expected = NULL, mosaic_spec = NULL) {
+                           expected = NULL, area = "observed",
+                           residuals_type = "pearson", mosaic_spec = NULL) {
 #    cat("compute_panel from StatMosaic\n")
 #       browser()
+
+    expected <- panel_expected(expected, data)
 
     if (is.null(mosaic_spec)) {
       mosaic_spec <- list(
@@ -117,7 +127,8 @@ StatMosaic <- ggplot2::ggproto(
     res <- prodcalc(df, formula=formula,
                     divider = divider, cascade=0, scale_max = TRUE,
                     na.rm = na.rm, offset = offset, expected = expected,
-                    variable_labels = mosaic_spec$labels)
+                    variable_labels = mosaic_spec$labels, area = area,
+                    residuals_type = residuals_type)
 
 
     # need to set x variable - I'd rather set the scales here.
@@ -184,15 +195,20 @@ StatMosaic <- ggplot2::ggproto(
         res$fill <- res$.residual
       }
 
+      # The outlines go in non-aesthetic columns: written to `colour` here,
+      # they would be trained by any colour scale in the plot (e.g. a point
+      # layer mapping colour), recolouring the outlines and adding levels to
+      # that scale. GeomMosaic$use_defaults() moves them into place after the
+      # scales have been applied; other geoms ignore them.
       outline <- residual_outline_aesthetics(res$.residual)
       if (!"colour" %in% names(data)) {
-        res$colour <- outline$colour
+        res$.outline_colour <- outline$colour
       }
       if (!"linetype" %in% names(data)) {
-        res$linetype <- outline$linetype
+        res$.outline_linetype <- outline$linetype
       }
       if (!"linewidth" %in% names(data)) {
-        res$linewidth <- 0.4
+        res$.outline_linewidth <- 0.4
       }
       # Always pass residual column through for manual mapping
     }

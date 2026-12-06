@@ -3,7 +3,7 @@
 \name{scale_fill_residual}
 \alias{scale_fill_residual}
 \alias{scale_fill_residuals}
-\title{Diverging color scale for Pearson residuals}
+\title{Diverging color scale for residuals}
 \usage{
 scale_fill_residual(
   ...,
@@ -12,7 +12,7 @@ scale_fill_residual(
   high = "darkblue",
   midpoint = 0,
   limits = NULL,
-  name = "Pearson\\nResidual"
+  name = ggplot2::waiver()
 )
 
 scale_fill_residuals(
@@ -22,7 +22,7 @@ scale_fill_residuals(
   high = "darkblue",
   midpoint = 0,
   limits = NULL,
-  name = "Pearson\\nResidual"
+  name = ggplot2::waiver()
 )
 }
 \arguments{
@@ -39,14 +39,18 @@ scale_fill_residuals(
 \item{limits}{Range used for the color gradient. Values beyond supplied
 limits receive the corresponding endpoint color.}
 
-\item{name}{Legend title}
+\item{name}{Legend title. By default it names the kind of residuals
+shown, from the mosaic layers' \code{residuals_type}: "Pearson Residual",
+"Deviance Residual" or "Standardized Residual" (or "Residual" if
+layers differ).}
 }
 \value{
 A \code{ggplot2} fill scale that can be added to a plot.
 }
 \description{
 Provides a red-white-blue color scale centered at 0 for visualizing
-Pearson residuals from loglinear models. Designed for use with
+residuals from loglinear models (Pearson residuals by default; see
+\code{residuals_type} in \code{\link[=geom_mosaic]{geom_mosaic()}}). Designed for use with
 \code{geom_mosaic()} when a model is supplied through the layer's
 \code{expected} argument or through \code{\link{mosaic_settings}}.
 }
@@ -57,13 +61,17 @@ from the limits. The legend extends to every labeled value, with solid
 endpoint color beyond supplied limits. When the contributing mosaic cells
 have outlines, positive residuals have a solid dark blue outline, negative
 residuals have a dashed dark red outline, and an unoutlined midpoint band
-(white by default) separates them at zero. Setting \code{colour = NA} on every
+(white by default) separates them at zero. Setting \code{color = NA} on every
 contributing mosaic layer removes these outlines from both the cells and
 the legend. Black ticks are drawn outside the color bar, which stretches
 with the mosaic panel. Nearby vertical labels are separated, and a thin
 elbow connects each displaced label to its exact tick. The neighboring
 label uses a longer straight tick so nearby text shares a common alignment.
 Automatically generated numeric labels are rounded to one decimal place.
+Numeric \code{breaks} (passed through \code{...}) replace these labeled values, and
+the legend then spans exactly those breaks, whatever the data; this keeps
+the legend fixed across plots or animation frames, e.g.
+\code{scale_fill_residual(limits = c(-4, 4), breaks = c(-4, -2, 0, 2, 4))}.
 The legend can be hidden normally with
 \code{theme(legend.position = "none")}.
 }

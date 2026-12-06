@@ -4,21 +4,19 @@
 
 [![Project Status:
 Active](https://www.repostatus.org/badges/latest/active.svg)](https://www.repostatus.org/#active)
+[![CRAN_Status_Badge](https://www.r-pkg.org/badges/version/ggmosaic2)](https://CRAN.R-project.org/package=ggmosaic2)
 [![R_Universe](https://friendly.r-universe.dev/badges/ggmosaic2)](https://friendly.r-universe.dev)
 [![Last
 Commit](https://img.shields.io/github/last-commit/friendly/ggmosaic2)](https://github.com/friendly/ggmosaic2/)
 [![Docs](https://img.shields.io/badge/pkgdown%20site-blue)](https://friendly.github.io/ggmosaic2/)
-[![Ask
-DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/friendly/ggmosaic2)
+[![Downloads](https://cranlogs.r-pkg.org/badges/grand-total/ggmosaic2)](https://cran.r-project.org/package=ggmosaic2)
 <!--
-[![CRAN_Status_Badge](http://www.r-pkg.org/badges/version/ggmosaic2)](https://CRAN.R-project.org/package=ggmosaic2)
-
 [![R-CMD-check](https://github.com/friendly/ggmosaic2/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/friendly/ggmosaic2/actions/workflows/R-CMD-check.yaml)
 --> <!-- badges: end -->
 
 # ggmosaic2 <img src="man/figures/logo.png" align="right" width="200px" />
 
-*Version 0.5.1, built 2026-09-05*
+*Version 0.6.0, built 2026-12-06*
 
 `ggmosaic2` is a standalone continuation of the `ggmosaic` package,
 which was removed from CRAN around November 2025 and appeared
@@ -45,20 +43,73 @@ See Friendly (1994, 1999) for the theory of mosaic displays and Jeppson
 & Hofmann (2023) for the description of the original `ggplot2`
 implementation. Full citations are in [References](#references) below.
 
+## Features
+
+- **Mosaic plots as `ggplot2` layers**:
+  [`geom_mosaic()`](https://friendly.github.io/ggmosaic2/reference/geom_mosaic.html)
+  draws mosaic plots, spine plots, bar charts and double-decker plots,
+  with variables given by `x = product(...)` and `conds`, and the
+  direction of each split set by a `divider` such as
+  [`mosaic()`](https://friendly.github.io/ggmosaic2/reference/mosaic.html)
+  or
+  [`ddecker()`](https://friendly.github.io/ggmosaic2/reference/ddecker.html).
+- **Residual shading for loglinear models**: `expected =` takes a model
+  formula, as for `MASS::loglm()` (`~ Hair + Eye`, `~ .^2`), a shortcut
+  (`"independence"`, `"conditional"`, `"saturated"`, `"equal"`) or a
+  table of fitted frequencies. Cells are shaded by their Pearson,
+  deviance or standardized residuals (`residuals_type`), with the
+  diverging scale and legend of
+  [`scale_fill_residual()`](https://friendly.github.io/ggmosaic2/reference/scale_fill_residual.html).
+- **Expected-area mosaics and the “pressure” display**: with
+  `area = "expected"`, tiles have the sizes the model expects, and
+  `jitter = TRUE` fills them with one point per observation, so
+  departures from the model show as crowded or sparse cells (Friendly,
+  1995). See also
+  [`geom_mosaic_jitter()`](https://friendly.github.io/ggmosaic2/reference/geom_mosaic_jitter.html).
+- **Cell labels**:
+  [`geom_mosaic_text()`](https://friendly.github.io/ggmosaic2/reference/geom_mosaic_text.html)
+  labels cells with their categories, observed or expected counts, or
+  residuals, in black or white for contrast.
+- **Iterative proportional fitting, step by step**:
+  [`ipf_steps()`](https://friendly.github.io/ggmosaic2/reference/ipf_steps.html)
+  keeps every step of the fit, and [`plot()`, `ipf_plot()` and
+  `ipf_gif()`](https://friendly.github.io/ggmosaic2/reference/ipf_plot.html)
+  show it developing, as static mosaics, small multiples or an
+  animation.
+- **Animation**:
+  [`mosaic_animate()`](https://friendly.github.io/ggmosaic2/reference/mosaic_animate.html)
+  animates any mosaic over the levels of a variable, as a GIF or MP4.
+- **Layout and appearance**:
+  [`mosaic_settings()`](https://friendly.github.io/ggmosaic2/reference/mosaic_settings.html)
+  shares the model, dividers and spacing among layers;
+  [`facet_mosaic_grid()`](https://friendly.github.io/ggmosaic2/reference/facet_mosaic_grid.html)
+  gives facets with their own mosaic axes;
+  [`theme_mosaic()`](https://friendly.github.io/ggmosaic2/reference/theme_mosaic.html)
+  is a clean theme.
+- **Vignettes** on [loglinear
+  models](https://friendly.github.io/ggmosaic2/articles/loglinear-models.html),
+  [forms of frequency
+  data](https://friendly.github.io/ggmosaic2/articles/frequency-table-forms.html)
+  and [the pressure
+  model](https://friendly.github.io/ggmosaic2/articles/pressure-model.html).
+
 ## Installation
 
-You can install the latest version of `ggmosaic2` from
-[R-universe](https://friendly.r-universe.dev/ggmosaic2) with:
+Get the released version (0.5.1) from CRAN:
 
 ``` r
-install.packages("ggmosaic2", repos = "https://friendly.r-universe.dev")
+install.packages("ggmosaic2")
 ```
 
-or from GitHub with:
+The current development version (0.6.0) can be installed from
+[R-universe](https://friendly.r-universe.dev/ggmosaic2) or directly from
+the [GitHub repo](https://github.com/friendly/ggmosaic2) via:
 
 ``` r
-# install.packages("devtools")
-devtools::install_github("friendly/ggmosaic2")
+if (!requireNamespace("remotes", quietly = TRUE)) install.packages("remotes")
+install.packages("ggmosaic2", repos = "https://friendly.r-universe.dev")
+# or
+remotes::install_github("friendly/ggmosaic2", build_vignettes = TRUE)
 ```
 
 ## Example

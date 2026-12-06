@@ -96,7 +96,7 @@ print(ggplot(data = titanic, aes(x = product(Class, Sex))) +
   scale_fill_residual() +
   geom_mosaic_text(display_values = "residual",
                    format_digits = 2,
-                   colour = "black",
+                   color = "black",
                    size = 3) +
   labs(title = "Residuals from Independence",
        subtitle = "Values show Pearson residuals") +
@@ -109,7 +109,7 @@ print(ggplot(data = titanic, aes(x = product(Class, Survived))) +
   scale_fill_residual() +
   geom_mosaic_text(display_values = "expected",
                    format_digits = 1,
-                   colour = "black",
+                   color = "black",
                    size = 3.5) +
   labs(title = "Expected Frequencies Under Independence") +
   theme_mosaic())
@@ -152,7 +152,7 @@ print(ggplot(data = titanic, aes(x = product(Class, Survived))) +
   geom_mosaic_text(display_values = "residual",
                    format_digits = 2,
                    size = 4,           # Text size
-                   colour = "white",   # Text color
+                   color = "white",   # Text color
                    fontface = "bold",  # Font weight
                    family = "serif") + # Font family
   labs(title = "Custom Text Aesthetics") +

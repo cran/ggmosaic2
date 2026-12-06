@@ -1,3 +1,141 @@
+## Version 0.6.0
+
+This is a major release. A mosaic can now show a loglinear model by the areas of its tiles as
+well as by their shading: with `area = "expected"` the tiles have the sizes the model expects, and
+`jitter = TRUE` fills them with one point per observation, so that cells crowded with points hold
+more observations than the model expects (the "pressure" display of Friendly, 1995). 
+
+The new
+`ipf_steps()` follows iterative proportional fitting step by step, and `plot()`, `ipf_plot()` and
+`ipf_gif()` draw or animate how the fit develops; `mosaic_animate()` animates any mosaic over the
+levels of a variable. `expected` also accepts a table of fitted frequencies, and its formulas are
+read as `MASS::loglm()` reads them. A new vignette, "Visualizing loglinear models: the pressure
+model", describes these displays.
+
+### Expected-area mosaics and the pressure model
+
+* Expected-area mosaics: `geom_mosaic()`, `geom_mosaic_text()`, `geom_mosaic_jitter()` and their
+  `stat_*()` versions gain `area = c("observed", "expected")`. With `area = "expected"`, cell
+  areas are the frequencies fitted by the `expected` model (as in
+  `vcd::mosaic(type = "expected")`), while counts and residuals remain observed. `area` can be
+  set for all layers in `mosaic_settings()`.
+
+* `geom_mosaic(jitter = TRUE)` draws one point per observation inside each cell, from the same
+  computation as the tiles, so points and tiles always agree. In an expected-area mosaic this
+  is the "pressure" display of Friendly (1995): crowded cells hold more observations than the
+  model expects. Points get a different shape for each category of the first `product()`
+  variable (`jitter_shape = "first"`), in black (`jitter_color`; `"fill"` uses the cell's fill);
+  see also `jitter_size` (default 1.5), `jitter_alpha` (default 1) and `seed`. The point color
+  can be given as `jitter_color` or `jitter_colour`.
+
+* Jittered points (`geom_mosaic(jitter = TRUE)`, `geom_mosaic_jitter()`) now come from a separate
+  random stream for each cell, so a cell's points do not depend on the other cells and stay in
+  place when its count changes (only appearing or disappearing). With the same `seed`, point
+  positions therefore differ from earlier versions.
+
+* New vignette, "Visualizing loglinear models: the pressure model", on expected-area mosaics with
+  jittered observations (Friendly, 1995), including an animation of iterative proportional
+  fitting.
+
+### Iterative proportional fitting
+
+* New `ipf_steps()` fits a loglinear model by iterative proportional fitting, as `loglin()` does,
+  but keeps the fitted table after every step, so each step can be drawn with
+  `geom_mosaic(expected = <table>, area = "expected")`. The data can be a table or a data frame
+  in frequency or case form; the model is a `loglm()`-style formula or a `loglin()`-style list
+  of margins. As in `loglm()`, a data frame gives a table of the model's variables only.
+
+* New `ipf_plot()`, `ipf_gif()`, `ipf_panels()` and `ipf_trace()` draw the result of
+  `ipf_steps()`: one step as an expected-area mosaic with jittered observations, an animated GIF
+  of the fit developing (needs gifski), selected steps side by side (needs patchwork), and G²
+  by step. `plot()` on the result of `ipf_steps()` draws the same static views, chosen by
+  `type = c("mosaic", "panels", "trace")`. The help page describes how to use them with your
+  own data.
+
+### Animation
+
+* New `mosaic_animate()` animates any mosaic over the levels of a variable
+  (`mosaic_animate(p, by = Dept, file = "ucb.gif")`), as an animated GIF (needs gifski), an MP4
+  video (needs av, much smaller), or a list of frames, e.g. for knitr's `fig.show = "animate"`.
+  Between states the cell frequencies are interpolated, so every frame is an exact mosaic, and a
+  table of expected frequencies with a dimension for the states is interpolated too.
+
+### Loglinear models in `expected`
+
+* `expected` can also be a table of expected frequencies, e.g. `fitted(MASS::loglm(...))` or a
+  step of iterative proportional fitting, as in `vcd::mosaic(expected = )`. Its dimensions are
+  matched to the mosaic variables by name; others are summed over. With facets, each panel uses
+  its own slice of the table.
+
+* `expected` formulas are now read as by `MASS::loglm()` and `vcd::mosaic()`: terms may name the
+  variables (`~ Hair + Eye`) or give their positions (`~ 1 + 2`), counting the `product()`
+  variables in order, then `conds`. So `~ 1` means the first variable, as in `loglm()`, not an
+  intercept. Numbers inside function calls, as in `~ cut(mpg, 3) + gear`, are left alone. `.`
+  means all the variables, as in `glm()`: `~ .` is independence and `~ .^2` has all two-way
+  terms (also in `ipf_steps()`). Formulas with no terms are an error.
+
+* New `expected = "equal"` shortcut: the same expected frequency in every cell (equal
+  probabilities, e.g. H0: pi_1 = ... = pi_k), which no `loglm()` formula can express.
+
+* `geom_mosaic_jitter()` and `stat_mosaic_jitter()` gain `expected`, now inherit `expected` from
+  `mosaic_settings()` like the other mosaic layers, and accept `shape` mapped to a variable.
+
+* The internal helpers behind `expected`, `shortcut_to_formula()`, `build_model_formula()` and
+  `fit_loglinear_model()`, are now documented, with examples: what each shortcut means, how an
+  `expected` formula is read, and how the model is fitted.
+
+### Residual shading and labels
+
+* New `residuals_type` argument in `geom_mosaic()`, `geom_mosaic_text()`, their `stat_*()`
+  versions and `mosaic_settings()`, as in `vcdExtra::mosaic.glm()`: `"pearson"` (the default),
+  `"deviance"` (whose squares sum to G²) or `"rstandard"` (standardized deviance residuals,
+  adjusted for each cell's leverage, so all have variance close to 1). They are used for the
+  shading and for `geom_mosaic_text(display_values = "residual")`, and the legend title of
+  `scale_fill_residual()` now names them ("Pearson Residual", "Deviance Residual",
+  "Standardized Residual"). `"rstandard"` needs a fitted model, so it is not available when
+  `expected` is a table.
+
+* `scale_fill_residual(breaks = )`: numeric breaks now set the legend's labeled values exactly,
+  instead of being replaced by -4, 0, 4 and the observed extremes. This keeps the legend fixed
+  across plots, e.g. animation frames.
+
+* `geom_mosaic_text()` gains `auto_contrast` (default `TRUE`): labels are drawn in black or
+  white, whichever is easier to read against their cell (as in `vcdExtra::color_table()`), so
+  labels on dark cells stay readable. Plots that don't set a text color will now show white
+  labels on dark cells; use `auto_contrast = FALSE` for black text throughout.
+
+* `geom_mosaic_text()` labels on residual-shaded mosaics no longer take the dark blue/dark red
+  residual outline colors added in 0.5.1, which made labels hard to read on dark cells. Cell
+  outlines are unchanged, and a color set on the text layer (e.g. `color = "white"`) or mapped
+  with `after_stat()` still takes effect.
+
+* Residual outline colors no longer interfere with a color scale in another layer. Before,
+  `geom_mosaic(expected = ...)` with, e.g., `geom_mosaic_jitter(aes(color = Hair))` recolored
+  the outlines and added "darkblue"/"darkred" levels to the points' color scale.
+
+* `geom_mosaic(expected = ...)` without a fill mapping no longer fails to draw when
+  `scale_fill_residual()` is not added: the residual scale is supplied automatically. As a
+  result, `geom_mosaic_text()` labels on such plots now get their `auto_contrast` color. A
+  fixed fill (e.g. `fill = "white"`) is kept, with no residual fill scale or legend.
+
+* `scale_fill_residual()`'s legend no longer labels an observed minimum or maximum that would
+  print the same as a reference value or supplied limit. Previously, a mosaic with no
+  association (O = E) showed a stray "-0.0" beside "0.0", and an extreme just past a limit
+  (e.g. 4.03 with `limits = c(-4, 4)`) showed a second "+4.0".
+
+### Minor changes and bug fixes
+
+* `scale_x_productlist()` and `scale_y_productlist()` accept a user-supplied secondary axis
+  again (`sec.axis = sec_axis(...)` or a formula); with ggplot2 4.x any `sec.axis` gave an error
+  (haleyjeppson/ggmosaic#26).
+
+* Non-integer counts with a model in `expected` (from non-integer weights) no longer give a
+  "non-integer x" warning from `glm()` for every cell; the fit was not affected.
+
+* `geom_mosaic_jitter()` now rounds non-integer cell counts (from non-integer weights) to the
+  nearest whole number of points, as `geom_mosaic(jitter = TRUE)` does. Before, it truncated
+  them, so a cell with a count below 1 got no points.
+
 ## Version 0.5.1
 
 * Addressed CRAN review feedback: added `\value` documentation to the `GeomMosaic`,
@@ -22,9 +160,9 @@
   `expected = NULL`, still overrides the plot-level setting.
 
 * Improved Pearson residual shading: negative residuals are now dark red and positive residuals
-  dark blue, with matching dashed/solid cell outlines (disable via `colour = NA`, or override
-  colour/linetype/linewidth directly). Added a custom residual legend with signed labels, observed
-  extrema, supplied limits, reference values at -4/0/+4, endpoint colour squishing, and
+  dark blue, with matching dashed/solid cell outlines (disable via `color = NA`, or override
+  color/linetype/linewidth directly). Added a custom residual legend with signed labels, observed
+  extrema, supplied limits, reference values at -4/0/+4, endpoint color squishing, and
   collision-aware ticks/labels, in both vertical and horizontal layouts.
 
 * Fixed mosaic spacing: `offset` is now the fixed gap at the deepest split, with gaps increasing
@@ -35,7 +173,7 @@
 * Fixed namespace-only use (haleyjeppson/ggmosaic#82): calls such as `ggmosaic2::geom_mosaic()`
   and `ggmosaic2::product()` now work without `library(ggmosaic2)`.
 
-* Variables mapped only to `fill` or `alpha` (and `colour` in `geom_mosaic_jitter()`) remain
+* Variables mapped only to `fill` or `alpha` (and `color` in `geom_mosaic_jitter()`) remain
   available to the mosaic calculation and point aesthetics, but are no longer shown on the
   automatic product axes; only variables mapped through `x` or `conds` are labeled there
   (haleyjeppson/ggmosaic#39, haleyjeppson/ggmosaic#77). Variables can now be created within

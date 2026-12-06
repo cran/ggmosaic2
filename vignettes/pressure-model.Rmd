@@ -1,0 +1,470 @@
+---
+title: "Visualizing loglinear models: the pressure model"
+author: "Michael Friendly"
+date: "`r Sys.Date()`"
+output: rmarkdown::html_vignette
+bibliography: vcd.bib
+csl: apa.csl
+vignette: >
+  %\VignetteIndexEntry{Visualizing loglinear models: the pressure model}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  message = FALSE, warning = FALSE,
+  fig.width = 6, fig.height = 5, fig.align = "center"
+)
+```
+
+```{r libraries}
+library(ggmosaic2)
+# Short Sex labels, so they fit in the narrow columns of three-way mosaics
+HEC <- HairEyeColor
+dimnames(HEC)$Sex <- c("M", "F")
+hec <- as.data.frame(HEC)
+theme_set(theme_mosaic(base_size = 12))
+```
+
+```{r grid-helper, include = FALSE}
+# Arrange several ggplots in a grid (without extra packages)
+show_grid <- function(plots, nrow, ncol) {
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(nrow, ncol)))
+  for (i in seq_along(plots)) {
+    print(plots[[i]], vp = grid::viewport(layout.pos.row = (i - 1) %/% ncol + 1,
+                                          layout.pos.col = (i - 1) %% ncol + 1))
+  }
+}
+```
+
+## Physical analogs of statistical methods
+
+Visual understanding of data depends on an appropriate visual scheme for mapping numbers
+into things you can see in a graph or diagram: length in a bar chart, 2D position in a
+scatterplot, etc. For quanitative data, there are also **physical** analogs that can
+be used to provide some intuition about a _model_. For example, least-squares estimation.
+in finding the mean, regression, principal components analysis and network diagrams can all be understood
+as physical system of objects connected to the model prediction by springs, as implemented in
+[`ggsprings`](https://friendly.github.io/ggsprings/).
+
+The conceptual idea here was: _Just connect your observations to what you want to estimate with springs, and bingo!, let the springs give the answer._ This is nice and also provides a framework for animating a statistical method, so you can actually see how it works.
+This was doubly nice, because if you replaced the springs, with a natural tenson, by strings that had only to obey the laws of gravity,
+you also got the main examples of $L_1$ estimation using a [least absolute deviation](https://friendly.github.io/ggsprings/articles/least-absolute-deviations.html) criterion, rather than least square.
+
+Hey-- what about **categorical data**, which consists only of a table of frequencies of observations, cross-classified by several factors? The implementation of the ideas described below has taken me over 30 years.
+
+## The categorical idea: pressure and energy
+
+Friendly [-@Friendly:95; -@Friendly:97], following @Sall:91b, gives
+categorical data a physical model, in which
+observations are molecules in a set of gas chambers that obey laws relating frequency
+to pressure and energy. With `ggmosaic2` you can see this by drawing a number of points $\sim n_{ijk\dots}$
+to visualize the frequency in each cell of the table, as a different attribute than what is shown by
+the area of the cell in a mosaic plot. So, the physical analog motto for frequency data is:
+
+> _Just sort your observations into containers of size proportional to those in your model. Let pressure and energy do their work. Bingo! You get the answer._
+ 
+
+Take the 71 people with red hair in `HairEyeColor` and think of them
+as molecules of an ideal gas in a cylinder of height 1, closed by a movable
+piston. A chamber of height 1 stands for probability 1: if everyone had red
+hair, seeing one more red-haired person would tell us nothing, and the gas is
+at ambient pressure, with no force on the piston.
+
+If the probability of red hair is *p*, the same 71 molecules are squeezed into
+a chamber of height *p*. By Boyle's law (pressure × volume is constant) the
+pressure is proportional to 1/*p*, and we **see pressure as observation
+density**: the number of points per unit area.
+
+Compressing the gas takes work. Pushing the piston from height 1 down to *p*
+takes energy ∫ₚ¹ (1/*h*) d*h* = −log *p* for each observation, so the energy
+stored in a chamber of *n* observations at height *p* is −*n* log *p*: **energy
+is negative log-likelihood**.
+
+```{r pressure-energy, echo = FALSE, fig.width = 6.5, fig.height = 4.5}
+# Friendly (1995), Fig. 2: the same observations at ambient pressure (left)
+# and compressed to height p (right)
+n_red <- sum(hec$Freq[hec$Hair == "Red"])
+p <- n_red / sum(hec$Freq)
+set.seed(1995)
+gas <- data.frame(x = runif(n_red, 0.06, 0.94), y = runif(n_red, 0.01, 0.99))
+gas <- rbind(transform(gas, chamber = "ambient"),
+             transform(gas, x = x + 1.6, y = y * p, chamber = "compressed"))
+ggplot() +
+  annotate("rect", xmin = 0, xmax = 1, ymin = 0, ymax = 1,
+           fill = NA, color = "black") +
+  annotate("rect", xmin = 1.6, xmax = 2.6, ymin = 0, ymax = p,
+           fill = "#B2182B", alpha = 0.12, color = "black") +
+  annotate("segment", x = 1.55, xend = 2.65, y = p, yend = p, linewidth = 1.5) +
+  annotate("segment", x = 2.1, xend = 2.1, y = 1, yend = p + 0.03,
+           linetype = "dashed", color = "grey40",
+           arrow = grid::arrow(length = grid::unit(2.5, "mm"), type = "closed")) +
+  geom_point(data = gas, aes(x, y), size = 1.4) +
+  annotate("text", x = 2.7, y = 1, hjust = 0, size = 3.5, parse = TRUE,
+           label = "pressure(1) == 0") +
+  annotate("text", x = 2.7, y = p + 0.06, hjust = 0, size = 3.5, parse = TRUE,
+           label = "pressure(p) %prop% 1/p") +
+  annotate("text", x = 2.7, y = 0.7, hjust = 0, size = 3.5, parse = TRUE,
+           label = "energy == integral(over(dh, h), p, 1) ~~ '=' ~~ -log(p)") +
+  annotate("label", x = 2.7, y = 0.45, hjust = 0, size = 3.3,
+           label = "pressure  \u2194  observation density\nenergy  \u2194  \u2212log likelihood") +
+  annotate("text", x = c(0.5, 2.1), y = -0.06, size = 3.3,
+           label = c("p = 1", sprintf("p = %d/%d = %.2f", n_red, sum(hec$Freq), p))) +
+  scale_x_continuous(limits = c(-0.05, 4.4), expand = c(0, 0)) +
+  scale_y_continuous(breaks = seq(0, 1, 0.2), limits = c(-0.09, 1.02)) +
+  labs(x = NULL, y = "height = probability",
+       title = sprintf("The %d red-haired people, at ambient pressure and compressed", n_red)) +
+  guides(y = guide_axis(cap = "both")) +
+  theme_classic(base_size = 11) +
+  theme(axis.line.x = element_blank(), axis.ticks.x = element_blank(),
+        axis.text.x = element_blank())
+```
+
+### Fitting = minimum energy, subject to constraints
+
+Now stack the chambers for all four hair colors in one cylinder of height 1,
+with **movable partitions** between them. The top and bottom are fixed, which
+makes the probabilities sum to 1. The observations push on the partitions,
+which move until the forces balance: the pressure, seen as point density, is
+the same in every chamber. That happens when each chamber has height
+*pᵢ* = *nᵢ*/*n*, the maximum-likelihood estimate, and then the total energy
+−Σ *nᵢ* log *pᵢ* is as small as it can be. The likelihood equations are exactly
+the conditions for the forces to balance, and the number of movable
+partitions is the degrees of freedom.
+
+In general, **fitting a model means moving to the state of minimum energy
+allowed by the model's constraints**. A loglinear model is a set of
+constraints on where the partitions may go: cell areas must be proportional
+to the frequencies it can fit. Where the constraints hold partitions away from
+balance, some chambers are crowded (more observations than the model allows:
+high pressure, positive residuals) and others are sparse (low pressure,
+negative residuals). The extra energy needed to hold the partitions there,
+compared with letting them settle freely (the saturated model, where areas
+equal the observed counts), is half the likelihood-ratio statistic:
+G² = 2 Σ *nᵢ* log(*nᵢ*/*mᵢ*), where the *mᵢ* are the fitted frequencies.
+
+In ggmosaic2:
+
+- `area = "expected"` draws the partitions where the model holds them,
+- `jitter = TRUE` puts one point per observation in each chamber, so the
+  pressure shows as point density,
+- `expected =` names the model: a `loglm()`-style formula, by variable name
+  or position (`~ Hair + Eye` or `~ 1 + 2`), a shortcut
+  (`"independence"`, `"conditional"`, `"saturated"`, `"equal"`), or a table
+  of expected frequencies,
+- residual shading and outlines show the pressure directly.
+
+## One-way table: equal probabilities
+
+Observed: the partitions are free, and settle where the counts put them, with
+equal point density in every chamber [@Friendly:95, Fig. 3].
+
+```{r oneway-observed}
+ggplot(hec, aes(x = product(Hair), weight = Freq)) +
+  geom_mosaic(aes(fill = Hair), alpha = 0.15, jitter = TRUE, seed = 1995,
+              divider = "vspine") +
+  labs(title = "Observed: partitions in balance, minimum energy") +
+  theme(legend.position = "none", axis.text.x = element_blank())
+```
+
+H₀: π₁ = π₂ = π₃ = π₄ (`expected = "equal"`) is the constraint that holds the
+four chambers at equal size. Brown is crowded, Red and Blond are sparse, and
+holding them there takes extra energy: G² = `r hair <- tapply(hec$Freq, hec$Hair, sum); sprintf("%.1f", 2 * sum(hair * log(hair / mean(hair))))` on 3 df.
+
+As in `MASS::loglm()` and `vcd::mosaic()`, a formula `~ 1` means the first
+variable, Hair, which for a one-way table is the saturated model. Equal
+probabilities have no `loglm()` formula, hence the `"equal"` shortcut.
+
+```{r oneway-equal}
+ggplot(hec, aes(x = product(Hair), weight = Freq)) +
+  geom_mosaic(expected = "equal", area = "expected", jitter = TRUE,
+              jitter_color = "black", seed = 1995, divider = "vspine") +
+  scale_fill_residual() +
+  labs(title = "H0: equal probabilities") +
+  theme(axis.text.x = element_blank())
+```
+
+## Two-way table: independence
+
+In `product(Hair, Eye)`, Eye is the first (outer) split, the columns, and Hair
+the second, the rows. With the default `jitter_shape = "first"`, the point
+symbols follow the **first variable in `product()`**, Hair.
+
+```{r twoway-observed}
+ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+  geom_mosaic(aes(fill = Hair), alpha = 0.15, jitter = TRUE, seed = 1995) +
+  labs(title = "Observed") +
+  theme(legend.position = "none")
+```
+
+Under independence the Hair partitions must line up across all Eye columns. Departure from independence is visible
+here as variation in the density of points across the cells of the table. There are more blue-eyed blonds and people
+who have brown eyes are more likely to have black or brown hair.
+
+```{r twoway-expected}
+ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+  geom_mosaic(aes(fill = Hair), expected = "independence", area = "expected",
+              alpha = 0.15, jitter = TRUE, seed = 1995) +
+  labs(title = "Independence: expected areas") +
+  theme(legend.position = "none")
+```
+
+With residual shading, the pressure in each chamber is also shown by its color:
+
+```{r twoway-residuals}
+ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+  geom_mosaic(expected = "independence", area = "expected",
+              jitter = TRUE, jitter_color = "black", seed = 1995) +
+  scale_fill_residual() +
+  labs(title = "Pressure = Pearson residual")
+```
+
+## Point options
+
+The tiles and the points have separate transparency: `alpha` (default 0.8)
+fades only the tiles (and their outlines, unless they are residual outlines),
+while the points use `jitter_alpha` (default 1, opaque). That is why
+`alpha = 0.15` above gives pale tiles with solid points.
+
+```{r point-options, fig.width = 8, fig.height = 7}
+base <- ggplot(hec, aes(x = product(Hair, Eye), weight = Freq))
+opts <- list(
+  "jitter_shape = \"first\" (default)" =
+    geom_mosaic(expected = "independence", area = "expected", alpha = 0.1,
+                jitter = TRUE, jitter_color = "black", seed = 1),
+  "jitter_shape = 1 (one shape)" =
+    geom_mosaic(expected = "independence", area = "expected", alpha = 0.1,
+                jitter = TRUE, jitter_shape = 1, jitter_color = "black", seed = 1),
+  "jitter_color = \"fill\", aes(fill = Hair)" =
+    geom_mosaic(aes(fill = Hair), expected = "independence", area = "expected",
+                alpha = 0.1, jitter = TRUE, jitter_color = "fill", seed = 1),
+  "jitter_size = 2, jitter_alpha = 0.4" =
+    geom_mosaic(aes(fill = Hair), expected = "independence", area = "expected",
+                alpha = 0.1, jitter = TRUE, jitter_size = 2,
+                jitter_alpha = 0.4, seed = 1)
+)
+plots <- lapply(names(opts), function(nm)
+  base + opts[[nm]] + labs(title = nm) +
+    theme_mosaic(base_size = 9) + theme(legend.position = "none"))
+show_grid(plots, 2, 2)
+```
+
+`seed` fixes the point positions. Without it, a seed is taken from the current
+random-number state when the layer is created, without drawing from it. The
+points stay put when the plot is redrawn or resized, and follow `set.seed()`.
+Two calls of `geom_mosaic()` give the same points unless random numbers are
+drawn between them.
+
+## Three-way tables: which model?
+
+In `product(Sex, Hair, Eye)`, Eye gives the columns, Hair the rows, and Sex
+the innermost split, so the symbols now distinguish males (M) and females
+(F). The areas show what each model predicts; compare how crowded the cells
+are.
+
+```{r threeway, fig.width = 9, fig.height = 4}
+models <- list(
+  "Mutual: ~ Hair + Eye + Sex" = "independence",
+  "Joint: ~ Hair*Eye + Sex" = ~ Hair * Eye + Sex,
+  "Saturated: areas = observed" = "saturated"
+)
+plots <- lapply(names(models), function(nm)
+  ggplot(hec, aes(x = product(Sex, Hair, Eye), weight = Freq)) +
+    geom_mosaic(expected = models[[nm]], area = "expected",
+                jitter = TRUE, jitter_color = "black", jitter_size = 1,
+                seed = 1995) +
+    scale_fill_residual(limits = c(-4, 4)) +
+    labs(title = nm) +
+    theme_mosaic(base_size = 8) + theme(legend.position = "none"))
+show_grid(plots, 1, 3)
+```
+
+Joint independence fits Hair × Eye exactly, so within each Hair × Eye block
+only the Sex split is forced; the remaining pressure differences are small.
+Under the saturated model the areas are the observed ones and every chamber is
+in balance.
+
+## Fitting as a physical process: iterative proportional fitting
+
+For models such as mutual or joint independence, the expected frequencies have
+a closed form. Others do not: the model of **no three-way interaction**,
+`~ Hair*Eye + Hair*Sex + Eye*Sex` (or `~ (Hair + Eye + Sex)^2`), says that
+each pair of variables is associated, but that the association between any two
+is the same at every level of the third. `loglin()` and `MASS::loglm()` fit it
+by **iterative proportional fitting** (IPF): starting from a table with all
+cells equal, each step rescales the fitted table so that one of the model's
+margins (here Hair × Eye, Hair × Sex, Eye × Sex) matches the observed margin,
+and the cycle repeats until nothing changes.
+
+In the pressure model, each IPF step **releases one set of partitions** and
+lets that margin come to balance [@Friendly:95, eq. 3]. G², the energy held
+in the forced partitions, falls at every step.
+
+`ipf_steps()` runs IPF one margin at a time and keeps the fitted table after
+each step:
+
+```{r ipf-steps}
+steps <- ipf_steps(HEC, ~ (Hair + Eye + Sex)^2)
+steps
+```
+
+Almost all of the work is done in the first cycle: G² falls from 475 (all
+cells equal) to 21.8 once Hair × Eye is balanced, to 11.8 with Hair × Sex, and
+to 7.6 with Eye × Sex. The remaining cycles make adjustments too small to see,
+converging to G² = 6.76 on 9 df.
+
+```{r ipf-trace, fig.width = 6, fig.height = 3}
+ggplot(steps$steps, aes(step, G2)) +
+  geom_line(color = "grey50") +
+  geom_point(aes(color = margin), size = 2.5) +
+  scale_y_log10() +
+  labs(x = "IPF step", y = "G² (log scale)", color = "Margin balanced") +
+  theme_minimal(base_size = 11)
+```
+
+### Selected steps
+
+Each fitted table in `steps$fits` can be given directly to
+`geom_mosaic(expected = )`, with `area = "expected"`, to draw the partitions
+at that step. A fixed `seed` keeps every observation in the same relative
+place in its cell, and fixed `limits` and `breaks` for the residual scale make
+the panels comparable.
+
+```{r ipf-step-plot}
+ipf_step_plot <- function(k, base_size = 8) {
+  s <- steps$steps[k + 1, ]
+  title <- if (k == 0) {
+    "Start: all cells equal"
+  } else if (k == nrow(steps$steps) - 1) {
+    sprintf("Step %d: converged fit", k)
+  } else {
+    sprintf("Step %d (cycle %d): balance %s", k, s$cycle, s$margin)
+  }
+  ggplot(hec, aes(x = product(Sex, Hair, Eye), weight = Freq)) +
+    geom_mosaic(expected = steps$fits[[k + 1]], area = "expected",
+                jitter = TRUE, jitter_color = "black", jitter_size = 0.8,
+                seed = 1995) +
+    scale_fill_residual(limits = c(-4, 4), breaks = c(-4, -2, 0, 2, 4)) +
+    labs(title = title, subtitle = sprintf("G² = %.1f", s$G2)) +
+    theme_mosaic(base_size = base_size) +
+    theme(legend.position = "none")
+}
+```
+
+```{r ipf-panels, fig.width = 9, fig.height = 7.5}
+final <- nrow(steps$steps) - 1
+show_grid(lapply(c(0, 1, 2, 3, 6, final), ipf_step_plot), 2, 3)
+```
+
+- **Start**: every chamber has the same size, so the pressure differences
+  are enormous: Brown hair with Brown eyes and Blond hair with Blue eyes are
+  crowded, while Blond hair with Brown eyes and Black hair with Green eyes
+  are nearly empty.
+- **Step 1** frees the Hair and Eye partitions. The Hair × Eye blocks now
+  have their observed sizes, and most of the pressure is gone; what remains
+  is the Sex split within each block, still forced to be equal.
+- **Steps 2 and 3** balance Hair × Sex and Eye × Sex, which moves the Sex
+  partitions and slightly disturbs the Hair × Eye blocks again.
+- **Later steps** repeat the cycle, with ever smaller corrections, until the
+  fitted table matches all three margins at once. The pressure that remains
+  is what the model cannot remove: the three-way interaction.
+
+### The animation
+
+Drawing the steps in sequence, and interpolating the fitted tables between
+them, shows the partitions moving and the observations carried along with
+them. The animation steps through the cycles in which G² visibly falls, then
+glides once to the converged fit.
+
+```{r show-gif, include = FALSE}
+# The GIFs (made by dev/make-ipf-gif.R) are kept out of the package: the
+# pkgdown site uses the files, other builds link to the copies on GitHub
+# rather than embed them.
+show_gif <- function(file, alt) {
+  if (identical(Sys.getenv("IN_PKGDOWN"), "true")) {
+    knitr::include_graphics(file.path("fig", file))
+  } else {
+    knitr::asis_output(paste0(
+      '<img src="https://raw.githubusercontent.com/friendly/ggmosaic2/master/',
+      'vignettes/fig/', file, '" data-external="1" width="90%" ',
+      'alt="', alt, '">'))
+  }
+}
+```
+
+```{r ipf-gif, echo = FALSE, out.width = "90%"}
+show_gif("ipf-hec.gif", "Animation of iterative proportional fitting")
+```
+
+For comparison, the model of **mutual independence**, `~ Hair + Eye + Sex`,
+has a closed form, and IPF reaches it in a single cycle: each step balances
+the margin of one variable, so G² falls from 475 to 310 (Hair), 168 (Eye) and
+166.3 (Sex), and the second cycle changes nothing. What is left is a great
+deal of pressure, G² = 166.3 on 24 df: the association of Hair and Eye, which
+this model does not allow (most of the 166.3; joint independence,
+`~ Hair*Eye + Sex`, leaves G² = 19.9 on 15 df).
+
+```{r ipf-gif-independence, echo = FALSE, out.width = "90%"}
+show_gif("ipf-hec-independence.gif",
+         "Animation of iterative proportional fitting for mutual independence")
+```
+
+Each frame is an ordinary plot. For a fraction `t` of the way between steps
+`a` and `b`:
+
+```{r ipf-frame, eval = FALSE}
+fit <- (1 - t) * steps$fits[[a + 1]] + t * steps$fits[[b + 1]]
+ggplot(hec, aes(x = product(Sex, Hair, Eye), weight = Freq)) +
+  geom_mosaic(expected = fit, area = "expected", jitter = TRUE,
+              jitter_color = "black", seed = 1995) +
+  scale_fill_residual(limits = c(-4, 4), breaks = c(-4, -2, 0, 2, 4))
+```
+
+The frames can be written with `ragg::agg_png()` and combined with
+`gifski::gifski()`.
+
+## The two-layer form: mapped point aesthetics, legends, labels
+
+Set the model and the area once with `mosaic_settings()`; every mosaic layer
+then uses the same cells. Point color and shape can be mapped, with a
+legend, using `geom_mosaic_jitter()`.
+
+```{r two-layer}
+ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+  mosaic_settings(expected = "independence", area = "expected") +
+  geom_mosaic(alpha = 0.15) +
+  geom_mosaic_jitter(aes(color = Hair, shape = Hair), seed = 1995) +
+  scale_shape_manual(values = 15:18) +
+  labs(title = "geom_mosaic() + geom_mosaic_jitter()")
+```
+
+Observed counts printed in the expected-area cells:
+
+```{r labels}
+ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+  mosaic_settings(expected = "independence", area = "expected") +
+  geom_mosaic() +
+  geom_mosaic_text(display_values = "observed", format_digits = 0) +
+  scale_fill_residual() +
+  labs(title = "Observed counts in expected-area cells")
+```
+
+## Comparison with vcd
+
+`vcd::mosaic(type = "expected")` draws the same expected-area cells
+(stacking Hair from the top). With `gp = vcd::shading_Friendly`, its colors
+and outlines follow the same scheme as `scale_fill_residual()`: blue with a
+solid outline for positive residuals, red with a dashed outline for negative
+ones. vcd shades in steps (none below ±2, light to ±4, full beyond), where
+`scale_fill_residual()` shades continuously.
+
+```{r vcd, fig.width = 5, fig.height = 5, eval = requireNamespace("vcd", quietly = TRUE)}
+vcd::mosaic(margin.table(HairEyeColor, 1:2), expected = ~ Hair + Eye,
+            type = "expected", gp = vcd::shading_Friendly, legend = FALSE)
+```
+
+## References

@@ -11,10 +11,13 @@
 stat_mosaic_jitter <- function(mapping = NULL, data = NULL, geom = "mosaic_jitter",
                                position = "identity", na.rm = FALSE,  divider = mosaic(),
                                show.legend = NA, inherit.aes = TRUE, offset = 0.01,
-                               drop_level = FALSE, seed = NA, ...)
+                               drop_level = FALSE, seed = NA, expected = NULL,
+                               area = c("observed", "expected"), ...)
 {
   divider_missing <- missing(divider)
   offset_missing <- missing(offset)
+  expected_missing <- missing(expected)
+  area <- mosaic_area_param(area, missing(area))
 
   mosaic_layer(
     data = data,
@@ -24,18 +27,22 @@ stat_mosaic_jitter <- function(mapping = NULL, data = NULL, geom = "mosaic_jitte
     position = position,
     show.legend = show.legend,
     inherit.aes = inherit.aes,
-    aesthetics = c("fill", "alpha", "colour"),
+    aesthetics = c("fill", "alpha", "colour", "shape"),
     params = list(
       na.rm = na.rm,
       divider = if (divider_missing) .mosaic_inherit_setting else divider,
       offset = if (offset_missing) .mosaic_inherit_setting else offset,
       drop_level = drop_level,
       seed = seed,
+      expected = if (expected_missing) .mosaic_inherit_setting else expected,
+      area = area,
       ...
     ),
     setting_defaults = list(
       divider = mosaic(),
-      offset = 0.01
+      offset = 0.01,
+      expected = NULL,
+      area = "observed"
     )
   )
 }
@@ -76,9 +83,12 @@ StatMosaicJitter <- ggplot2::ggproto(
   },
 
   compute_panel = function(self, data, scales, na.rm=FALSE, drop_level=FALSE,
-                           seed = NA, divider, offset, mosaic_spec = NULL) {
+                           seed = NA, divider, offset, expected = NULL,
+                           area = "observed", mosaic_spec = NULL) {
     #cat("compute_panel from StatMosaic\n")
     #browser()
+
+    expected <- panel_expected(expected, data)
 
     if (is.null(mosaic_spec)) {
       mosaic_spec <- list(
@@ -100,7 +110,8 @@ StatMosaicJitter <- ggplot2::ggproto(
 
     res <- prodcalc(df, formula=formula,
                     divider = divider, cascade=0, scale_max = TRUE,
-                    na.rm = na.rm, offset = offset)
+                    na.rm = na.rm, offset = offset, expected = expected,
+                    variable_labels = mosaic_spec$labels, area = area)
 
     # browser()
 
@@ -108,7 +119,9 @@ StatMosaicJitter <- ggplot2::ggproto(
     if (in_data(df, "weight2")) {
       formula2 <- mosaic_formula(mosaic_spec, response = "weight2")
       res2 <- prodcalc(df, formula = formula2, divider = divider,
-                       cascade = 0, scale_max = TRUE, na.rm = na.rm, offset = offset)
+                       cascade = 0, scale_max = TRUE, na.rm = na.rm, offset = offset,
+                       expected = expected, variable_labels = mosaic_spec$labels,
+                       area = area)
       res$.n2 <- res2$.n
     }
 
@@ -161,7 +174,7 @@ StatMosaicJitter <- ggplot2::ggproto(
 
     # merge res with data:
     # is there a fill/alpha/color variable?
-    for (aesthetic in c("fill", "alpha", "colour")) {
+    for (aesthetic in c("fill", "alpha", "colour", "shape")) {
       variable <- mosaic_spec$aesthetics[[aesthetic]]
       if (!is.null(variable) && variable %in% names(res)) {
         res[[aesthetic]] <- res[[variable]]
@@ -197,19 +210,25 @@ StatMosaicJitter <- ggplot2::ggproto(
       seed <- sample.int(.Machine$integer.max, 1L)
     }
 
-    points <- subset(sub, sub$.n>=1)
+    # One point per observation. Non-integer counts (from non-integer
+    # weights) are rounded to the nearest whole number of points, as in
+    # geom_mosaic(jitter = TRUE); runif() alone would truncate them.
+    points <- subset(sub, round(sub$.n) >= 1)
     points <- tidyr::nest(points, data = -label)
-    points <- with_seed_null(seed,
-      dplyr::mutate(
-        points,
-        coords = purrr::map(data, .f = function(d) {
-          data.frame(
-            x = runif(d$.n, min = 0, max = 1),
-            y = runif(d$.n, min = 0, max = 1),
-            dplyr::select(d, -x, -y)
-          )
-        })
-      ))
+    # One random stream per cell (keyed by panel and label), so a cell's
+    # points do not depend on the other cells and stay put when its count
+    # changes, e.g. in mosaic_animate().
+    n <- vapply(points$data, function(d) round(sum(d$.n)), numeric(1))
+    u <- cell_uniforms(n, paste(unique(data$PANEL)[1], points$label), seed)
+    cell <- rep(seq_along(n), n)
+    points$coords <- lapply(seq_along(n), function(i) {
+      d <- points$data[[i]]
+      data.frame(
+        x = u$x[cell == i],
+        y = u$y[cell == i],
+        dplyr::select(d, -x, -y)
+      )
+    })
 
     points <- tidyr::unnest(points, coords)
     # browser()

@@ -1,7 +1,7 @@
 Package: ggmosaic2
 Title: Mosaic Plots in the 'ggplot2' Framework, Extended
-Version: 0.5.1
-Date: 2026-09-15
+Version: 0.6.0
+Date: 2026-12-06
 Authors@R: 
     c(person(given = "Michael",
              family = "Friendly",
@@ -43,16 +43,16 @@ URL: https://friendly.github.io/ggmosaic2/,
         https://github.com/friendly/ggmosaic2
 BugReports: https://github.com/friendly/ggmosaic2/issues
 Depends: ggplot2 (>= 4.0.0), R (>= 4.1.0)
-Imports: productplots, dplyr, plotly (>= 4.9.3), purrr, rlang, tidyr,
-        ggrepel, scales, withr (>= 2.5.0)
-Suggests: gridExtra, knitr, rmarkdown, shiny (>= 1.1.0), patchwork,
-        vcdExtra
+Imports: MASS, productplots, dplyr, plotly (>= 4.9.3), purrr, rlang,
+        tidyr, ggrepel, scales, withr (>= 2.5.0)
+Suggests: av, gifski, gridExtra, knitr, rmarkdown, shiny (>= 1.1.0),
+        patchwork, ragg, vcd, vcdExtra
 VignetteBuilder: knitr
 Encoding: UTF-8
 LazyData: true
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.1
 NeedsCompilation: no
-Packaged: 2026-09-15 14:27:34 UTC; friendly
+Packaged: 2026-12-06 18:50:56 UTC; friendly
 Author: Michael Friendly [aut, cre, cph] (ORCID:
     <https://orcid.org/0000-0002-3237-0941>),
   Gavin Klorfine [aut] (ORCID: <https://orcid.org/0009-0003-0395-4512>),
@@ -62,4 +62,4 @@ Author: Michael Friendly [aut, cre, cph] (ORCID:
   Hadley Wickham [ctb] (ORCID: <https://orcid.org/0000-0003-4757-117X>)
 Maintainer: Michael Friendly <friendly@yorku.ca>
 Repository: CRAN
-Date/Publication: 2026-09-16 12:30:02 UTC
+Date/Publication: 2026-12-06 19:20:02 UTC

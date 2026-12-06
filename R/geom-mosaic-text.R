@@ -28,19 +28,39 @@
 #'   column before calling `geom_label()` or `geom_text()`.
 #' @param display_values Character string specifying what values to display in cells.
 #'   Options: "label" (default, factor labels), "observed" (observed counts),
-#'   "expected" (expected values from model), "residual" (Pearson residuals).
+#'   "expected" (expected values from model), "residual" (residuals of the
+#'   type set by `residuals_type`, Pearson by default).
 #'   "expected" and "residual" require a model supplied directly through
 #'   \code{expected} or inherited from \code{\link{mosaic_settings}}.
 #' @param format_digits Number of decimal places for formatting numeric values (default: 1).
 #'   Only used when display_values is not "label".
-#' @param expected Optional loglinear model specification (same as in \code{geom_mosaic}).
+#' @param expected Optional loglinear model specification (same as in
+#'   \code{\link{geom_mosaic}}, which describes the formulas, including
+#'   variables by position and \code{.}, and the tables of expected
+#'   frequencies that are accepted).
 #'   An effective model is required when using display_values = "expected" or
-#'   "residual". Supply a formula or character shortcut directly, or omit the
+#'   "residual". Supply a formula, a character shortcut or a table of expected
+#'   frequencies directly, or omit the
 #'   argument to inherit a model from \code{\link{mosaic_settings}}.
 #'   An explicitly supplied value takes priority, and \code{NULL} turns off a
 #'   plot-level model for this layer.
+#' @param area \code{"observed"} or \code{"expected"} cell areas (same as in
+#'   \code{\link{geom_mosaic}}). Give labels the same \code{area} as the
+#'   mosaic layer, or set it once in \code{\link{mosaic_settings}}.
+#' @param residuals_type `"pearson"` (default), `"deviance"` or
+#'   `"rstandard"`: the residuals shown by `display_values = "residual"` and
+#'   used for the label colors (same as in [geom_mosaic()]). Give labels the
+#'   same `residuals_type` as the mosaic layer, or set it once in
+#'   [mosaic_settings()].
+#' @param auto_contrast If \code{TRUE} (the default), labels are drawn in
+#'   black or white, whichever is easier to read against their cell. If
+#'   \code{FALSE}, labels are black. Setting \code{color} overrides this. The
+#'   cell color is taken from this layer's \code{fill}, so map \code{fill} in
+#'   \code{ggplot()} rather than only in \code{geom_mosaic()}. Over
+#'   \code{geom_mosaic()} tiles with a fixed \code{fill}, the labels of a text
+#'   layer with an \code{expected} model are chosen against that fill.
 #' @param ... other arguments passed on to \code{layer}. These are often aesthetics, used to set an aesthetic to a fixed value, like \code{color = 'red'} or \code{size = 3}.
-#'   Text aesthetics that can be controlled include: \code{size} (default: 2.7), \code{colour}/\code{color}, \code{fontface} ('plain', 'bold', 'italic', 'bold.italic'),
+#'   Text aesthetics that can be controlled include: \code{size} (default: 2.7), \code{color} (or \code{colour}), \code{fontface} ('plain', 'bold', 'italic', 'bold.italic'),
 #'   \code{family} (font family), \code{angle} (rotation in degrees), \code{hjust}/\code{vjust} (justification), and \code{lineheight}.
 #'   They may also be parameters to the paired geom/stat.
 #' @return A `ggplot2` layer that can be added to a plot.
@@ -104,12 +124,20 @@ geom_mosaic_text <- function(mapping = NULL, data = NULL, stat = "mosaic",
                              show.legend = NA, inherit.aes = TRUE, as.label = FALSE, repel = FALSE,
                              repel_params = NULL, check_overlap = FALSE,
                              display_values = "label", format_digits = 1,
-                             expected = NULL,
+                             expected = NULL, auto_contrast = TRUE,
+                             area = c("observed", "expected"),
+                             residuals_type = c("pearson", "deviance", "rstandard"),
                              ...)
 {
   divider_missing <- missing(divider)
   offset_missing <- missing(offset)
   expected_missing <- missing(expected)
+  area <- mosaic_area_param(area, missing(area))
+  residuals_type <- mosaic_residuals_type_param(residuals_type, missing(residuals_type))
+
+  if (!is.logical(auto_contrast) || length(auto_contrast) != 1 || is.na(auto_contrast)) {
+    stop("`auto_contrast` must be TRUE or FALSE.", call. = FALSE)
+  }
 
   mosaic_layer(
     data = data,
@@ -131,14 +159,115 @@ geom_mosaic_text <- function(mapping = NULL, data = NULL, stat = "mosaic",
       display_values = display_values,
       format_digits = format_digits,
       expected = if (expected_missing) .mosaic_inherit_setting else expected,
+      auto_contrast = auto_contrast,
+      area = area,
+      residuals_type = residuals_type,
       ...
     ),
     setting_defaults = list(
       divider = mosaic(),
       offset = 0.01,
-      expected = NULL
+      expected = NULL,
+      area = "observed",
+      residuals_type = "pearson"
     )
   )
+}
+
+# Black or white, whichever has the higher WCAG contrast ratio against each
+# fill colour (the same idea as vcdExtra::color_table()). A semi-transparent
+# fill is blended over white first; missing or non-colour fills give black.
+contrast_text_colour <- function(fill, alpha = NA) {
+  out <- rep("black", length(fill))
+  if (is.factor(fill)) {
+    fill <- as.character(fill)
+  }
+  if (!is.character(fill)) {
+    return(out)  # e.g. a numeric residual fill with no fill scale yet
+  }
+  ok <- !is.na(fill)
+  if (!any(ok)) {
+    return(out)
+  }
+  alpha <- rep_len(as.numeric(alpha), length(fill))[ok]
+  alpha <- pmin(pmax(ifelse(is.na(alpha), 1, alpha), 0), 1)
+  rgba <- grDevices::col2rgb(fill[ok], alpha = TRUE) / 255
+  a <- rgba[4, ] * alpha
+  a <- rep(a, each = 3)
+  rgb <- rgba[1:3, , drop = FALSE] * a + (1 - a)
+  lin <- ifelse(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055)^2.4)
+  lum <- 0.2126 * lin[1, ] + 0.7152 * lin[2, ] + 0.0722 * lin[3, ]
+  out[ok] <- ifelse(1.05 / (lum + 0.05) > (lum + 0.05) / 0.05, "white", "black")
+  out
+}
+
+# geom_mosaic()'s default tile opacity, read safely: update_geom_defaults()
+# can leave an unevaluated expression here (e.g. I(0.3) or from_theme()).
+mosaic_tile_alpha <- function() {
+  alpha <- GeomMosaic$default_aes$alpha
+  if (!is.numeric(alpha)) {
+    alpha <- tryCatch(rlang::eval_tidy(alpha), error = function(e) NULL)
+  }
+  alpha <- suppressWarnings(as.numeric(alpha))
+  if (length(alpha) == 1 && !is.na(alpha) && alpha >= 0 && alpha <= 1) alpha else 0.8
+}
+
+# GeomMosaicText's default colour. It is a delayed default
+# (`after_scale()`), so ggplot2 only uses it when the text has no colour of
+# its own: a mapped colour, an `after_scale()` modifier, a fixed setting (incl.
+# `fg`/`color`) or an `update_geom_defaults()` change all take priority. It is
+# evaluated after scales are applied, so `fill` and `alpha` are final colours
+# and opacities. The flags come from setup_data(); legend keys lack them and
+# get black.
+mosaic_text_auto_colour <- function(data) {
+  get <- function(name) tryCatch(data[[name]], error = function(e) NULL)
+  fill <- get("fill")
+  n <- length(fill)
+  on <- get(".contrast")
+  if (n == 0 || is.null(on)) {
+    return(rep("black", n))
+  }
+  on <- rep_len(on %in% TRUE, n)
+  # What the text sits on: an opaque label box, or the mosaic tile drawn with
+  # the mapped alpha or geom_mosaic()'s default alpha
+  is_label <- isTRUE(get(".contrast_label")[1])
+  box_fill <- get(".contrast_box_fill")
+  if (is_label && !is.null(box_fill)) {
+    fill <- rep_len(as.character(box_fill), n)  # a fixed label box fill
+  }
+  bg_alpha <- if (is_label) {
+    1
+  } else if (isTRUE(get(".alpha_mapped")[1])) {
+    get("alpha")
+  } else {
+    mosaic_tile_alpha()
+  }
+  # Tiles with a fixed fill (and alpha): the layer carries them in columns that
+  # are not aesthetics, so no fill scale is trained on them (NA: use the above)
+  tile_fill <- get(".tile_fill")
+  if (!is_label && !is.null(tile_fill)) {
+    tile_fill <- rep_len(as.character(tile_fill), n)
+    own_fill <- if (is.character(fill) || is.factor(fill)) {
+      as.character(fill)
+    } else {
+      rep(NA_character_, n)  # e.g. numeric residuals with no scale: black
+    }
+    fill <- ifelse(is.na(tile_fill), own_fill, tile_fill)
+    tile_alpha <- rep_len(as.numeric(get(".tile_alpha")), n)
+    bg_alpha <- ifelse(is.na(tile_alpha), rep_len(bg_alpha, n), tile_alpha)
+    # A tile of mapped alpha (`.tile_alpha` NA) is seen with each row's alpha,
+    # over what is under it (`.tile_under`; mosaic_tile_seen()).
+    mapped <- is.na(tile_alpha) & !is.na(tile_fill)
+    if (any(mapped)) {
+      under <- get(".tile_under")
+      under <- if (is.null(under)) rep(NA_character_, n) else rep_len(as.character(under), n)
+      fill[mapped] <- mosaic_tile_seen(tile_fill, bg_alpha, under)[mapped]  # NA: black
+      bg_alpha[mapped] <- 1
+    }
+  }
+  out <- contrast_text_colour(fill, bg_alpha)
+  out[!on] <- "black"
+  out
 }
 
 #' Geom proto
@@ -157,13 +286,28 @@ geom_mosaic_text <- function(mapping = NULL, data = NULL, stat = "mosaic",
 GeomMosaicText <- ggplot2::ggproto(
   "GeomMosaicText", ggplot2::Geom,
   setup_data = function(data, params) {
-    #cat("setup_data in GeomMosaic\n")
-    #browser()
+    # (With `expected`, the mosaic stat's residual outline colours are in
+    # `.outline_colour`, not `colour`, so labels keep their own default
+    # colour; see mosaic_text_auto_colour().)
+    # Flags for the default text colour (mosaic_text_auto_colour()). Repelled
+    # labels may sit outside their cell, so they keep plain black. An alpha
+    # column here means alpha is mapped, and so shared with the mosaic tiles.
+    auto_contrast <- if (is.null(params$auto_contrast)) TRUE else isTRUE(params$auto_contrast)
+    data$.contrast <- auto_contrast && !isTRUE(params$repel)
+    data$.contrast_label <- isTRUE(params$as.label)
+    data$.alpha_mapped <- "alpha" %in% names(data)
+    # A fixed fill on a label layer is the box colour, but it is applied after
+    # the default colour is worked out, so pass it along here (params holds
+    # fixed settings too).
+    if (isTRUE(params$as.label) && length(params$fill) == 1) {
+      data$.contrast_box_fill <- params$fill
+    }
     data
   },
   required_aes = c("xmin", "xmax", "ymin", "ymax"),
   default_aes = ggplot2::aes(width = 0.1, linetype = "solid", size=2.7,
-                             shape = 19, colour = "black",
+                             shape = 19,
+                             colour = ggplot2::after_scale(mosaic_text_auto_colour(.data)),
                              fill = "white", alpha = 1, stroke = 0.1,
                              linewidth=.1, weight = 1, x = NULL, y = NULL, conds = NULL,
                              point.size = NA,
@@ -174,11 +318,19 @@ GeomMosaicText <- ggplot2::ggproto(
                              angle = 0, hjust = 0.5, vjust = 0.5, family = "", fontface = 1, lineheight = 1.2
 
   ),
+  # `auto_contrast` is applied through the default colour (see setup_data()
+  # and mosaic_text_auto_colour()); listing it here lets the layer accept it.
+  extra_params = c("na.rm", "auto_contrast"),
   draw_panel = function(data, panel_scales, coord, as.label, repel, repel_params,
                         check_overlap = FALSE, display_values = "label", format_digits = 1) {
     #cat("draw_panel in GeomMosaic\n")
-    if (all(is.na(data$colour)))
+    if (is.null(data$colour)) {
+      # No colour at all (e.g. a staged colour with no after_scale value, or a
+      # modifier that failed): plain black, not the fill colour
+      data$colour <- "black"
+    } else if (all(is.na(data$colour))) {
       data$colour <- scales::alpha(data$fill, data$alpha) # regard alpha in colour determination
+    }
 
     sub <- subset(data, level==max(data$level))
     text <- subset(sub, .n > 0) # do not label the obs with weight 0

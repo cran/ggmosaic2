@@ -1,7 +1,8 @@
-#' Diverging color scale for Pearson residuals
+#' Diverging color scale for residuals
 #'
 #' Provides a red-white-blue color scale centered at 0 for visualizing
-#' Pearson residuals from loglinear models. Designed for use with
+#' residuals from loglinear models (Pearson residuals by default; see
+#' `residuals_type` in [geom_mosaic()]). Designed for use with
 #' \code{geom_mosaic()} when a model is supplied through the layer's
 #' \code{expected} argument or through \code{\link{mosaic_settings}}.
 #'
@@ -12,7 +13,10 @@
 #' @param midpoint Center point for color scale (default: 0)
 #' @param limits Range used for the color gradient. Values beyond supplied
 #'   limits receive the corresponding endpoint color.
-#' @param name Legend title
+#' @param name Legend title. By default it names the kind of residuals
+#'   shown, from the mosaic layers' `residuals_type`: "Pearson Residual",
+#'   "Deviance Residual" or "Standardized Residual" (or "Residual" if
+#'   layers differ).
 #'
 #' @details The default legend always labels -4, 0, and 4. It also labels
 #'   supplied limits and the observed minimum and maximum when those differ
@@ -20,13 +24,17 @@
 #'   endpoint color beyond supplied limits. When the contributing mosaic cells
 #'   have outlines, positive residuals have a solid dark blue outline, negative
 #'   residuals have a dashed dark red outline, and an unoutlined midpoint band
-#'   (white by default) separates them at zero. Setting `colour = NA` on every
+#'   (white by default) separates them at zero. Setting `color = NA` on every
 #'   contributing mosaic layer removes these outlines from both the cells and
 #'   the legend. Black ticks are drawn outside the color bar, which stretches
 #'   with the mosaic panel. Nearby vertical labels are separated, and a thin
 #'   elbow connects each displaced label to its exact tick. The neighboring
 #'   label uses a longer straight tick so nearby text shares a common alignment.
 #'   Automatically generated numeric labels are rounded to one decimal place.
+#'   Numeric `breaks` (passed through `...`) replace these labeled values, and
+#'   the legend then spans exactly those breaks, whatever the data; this keeps
+#'   the legend fixed across plots or animation frames, e.g.
+#'   `scale_fill_residual(limits = c(-4, 4), breaks = c(-4, -2, 0, 2, 4))`.
 #'   The legend can be hidden normally with
 #'   `theme(legend.position = "none")`.
 #' @return A `ggplot2` fill scale that can be added to a plot.
@@ -55,7 +63,11 @@ scale_fill_residual <- function(...,
                                 high = "darkblue",
                                 midpoint = 0,
                                 limits = NULL,
-                                name = "Pearson\nResidual") {
+                                name = ggplot2::waiver()) {
+  # the default title names the residuals shown; it is set by the guide,
+  # which sees the layers (GuideResidual$process_layers())
+  auto_title <- inherits(name, "waiver")
+  if (auto_title) name <- residual_legend_title("pearson")
   dots <- rlang::list2(...)
   if (!"oob" %in% names(dots)) {
     dots$oob <- scales::squish
@@ -75,6 +87,7 @@ scale_fill_residual <- function(...,
   if (identical(scale$guide, "colourbar")) {
     scale$guide <- guide_residual()
   }
+  scale$residual_auto_title <- auto_title
 
   scale
 }
@@ -96,14 +109,23 @@ guide_residual <- function() {
     NULL,
     GuideResidual,
     available_aes = guide$available_aes,
-    params = guide$params
+    params = c(guide$params, list(residual_auto_title = FALSE))
   )
 }
 
-# Values shown by the residual legend. Combining before sorting naturally
-# removes labels when an observed extreme coincides with a supplied limit or
-# with one of the fixed reference values.
+# Values shown by the residual legend. An observed extreme is dropped when it
+# would print the same one-decimal label as a fixed reference value or a
+# supplied limit (which come first, so they are the ones kept). This covers
+# exact coincidences and near ones, e.g. a floating-point minimum of -1e-14
+# when O = E, which would otherwise add a "-0.0" label beside "0.0".
 residual_legend_breaks <- function(scale) {
+  # Breaks supplied to scale_fill_residual(breaks = ) are used as given, so
+  # the legend stays fixed when the data change (e.g. animation frames).
+  if (is.numeric(scale$breaks)) {
+    breaks <- scale$breaks[is.finite(scale$breaks)]
+    return(sort(unique(breaks)))
+  }
+
   observed <- scale$range$range
   observed <- observed[is.finite(observed)]
   if (length(observed) > 0) {
@@ -116,7 +138,8 @@ residual_legend_breaks <- function(scale) {
     supplied <- supplied[is.finite(supplied)]
   }
 
-  sort(unique(c(-4, 0, 4, supplied, observed)))
+  breaks <- c(-4, 0, 4, supplied, observed)
+  sort(breaks[!duplicated(round(breaks, 1))])
 }
 
 residual_legend_labels <- function(scale, breaks) {
@@ -216,6 +239,14 @@ GuideResidual <- ggplot2::ggproto(
       !hidden && has_residuals
     }, logical(1))
 
+    if (isTRUE(params$residual_auto_title) && any(include)) {
+      types <- vapply(layers[include], function(layer) {
+        type <- layer$mosaic_resolved_settings$residuals_type
+        if (is.character(type) && length(type) == 1L) type else "pearson"
+      }, character(1))
+      params$title <- residual_legend_title(types)
+    }
+
     # Both color and colour are normalised to colour in aes_params. With
     # multiple residual layers, retain the sign key unless every contributing
     # layer explicitly disables its cell outlines.
@@ -272,6 +303,9 @@ GuideResidual <- ggplot2::ggproto(
   },
 
   extract_params = function(scale, params, title = ggplot2::waiver(), ...) {
+    # Is the title the scale's default? Then process_layers() replaces it
+    # with one naming the layers' kind of residuals.
+    auto <- isTRUE(scale$residual_auto_title) && inherits(params$title, "waiver")
     params <- ggplot2::GuideColourbar$extract_params(
       scale = scale,
       params = params,
@@ -283,6 +317,7 @@ GuideResidual <- ggplot2::ggproto(
     params$zero <- scales::rescale(0, from = endpoints)
     params$zero_colour <- residual_legend_colours(scale, 0)
     params$positive_at_high_end <- endpoints[2] > endpoints[1]
+    params$residual_auto_title <- auto
     params
   },
 

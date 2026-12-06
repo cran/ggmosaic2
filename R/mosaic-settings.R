@@ -8,21 +8,30 @@
 #' @param offset A single non-negative number giving the gap at the deepest
 #'   split. Gaps increase by a factor of 1.5 toward the outermost split.
 #' @param expected The log-linear model used to calculate expected frequencies
-#'   and Pearson residuals. Supply a formula or one of `"independence"`,
-#'   `"saturated"`, or `"conditional"`. The conditional model requires one or
-#'   more variables mapped to `conds`. Supply `NULL` to turn off model fitting,
+#'   and Pearson residuals. Supply a formula (read as by `MASS::loglm()`:
+#'   variables by name or by position, see [geom_mosaic()]) or one of
+#'   `"independence"`, `"saturated"`, `"conditional"`, or `"equal"`. The
+#'   conditional model requires one or more variables mapped to `conds`. Supply `NULL` to turn off model fitting,
 #'   including a model set by an earlier call to `mosaic_settings()`.
+#' @param area Which frequencies determine the cell areas: `"observed"` or
+#'   `"expected"` (the frequencies fitted by the `expected` model, which must
+#'   then be set as well).
+#' @param residuals_type The residuals for shading and labels: `"pearson"`,
+#'   `"deviance"` or `"rstandard"` (see [geom_mosaic()]).
 #'
 #' @details
 #' A layer inherits a setting only when its corresponding argument is omitted.
 #' Settings are resolved in this order: an explicitly supplied layer argument
 #' (including `expected = NULL`), the plot's `mosaic_settings()` value, and the
-#' layer default (`mosaic()`, `0.01`, or `NULL`).
+#' layer default (`mosaic()`, `0.01`, `NULL`, `"observed"`, or `"pearson"`).
 #'
-#' `divider` and `offset` are inherited by [geom_mosaic()], [stat_mosaic()],
+#' All the settings except `residuals_type` are inherited by [geom_mosaic()], [stat_mosaic()],
 #' [geom_mosaic_text()], [stat_mosaic_text()], [geom_mosaic_jitter()], and
-#' [stat_mosaic_jitter()]. `expected` is inherited by the same constructors
-#' except the mosaic-jitter geom and stat.
+#' [stat_mosaic_jitter()]. Setting `expected` and `area` here is the simplest
+#' way to keep the tiles, labels, and jittered points of an expected-area
+#' mosaic in the same cells. `residuals_type` is inherited by [geom_mosaic()],
+#' [stat_mosaic()], [geom_mosaic_text()] and [stat_mosaic_text()] (points do
+#' not use residuals).
 #'
 #' The position of `mosaic_settings()` among the layers in a plot has no
 #' effect. If it is added more than once, the last supplied value for each
@@ -60,8 +69,16 @@
 #'   mosaic_settings(expected = "independence") +
 #'   geom_mosaic(expected = NULL)
 #'
+#' # Expected-area mosaic: tiles and points share the model and the layout
+#' hec <- as.data.frame(HairEyeColor)
+#' ggplot(hec, aes(x = product(Hair, Eye), weight = Freq)) +
+#'   mosaic_settings(expected = "independence", area = "expected") +
+#'   geom_mosaic(aes(fill = Hair), alpha = 0.2, color = NA) +
+#'   geom_mosaic_jitter(aes(color = Hair, shape = Hair), seed = 1995) +
+#'   theme_mosaic()
+#'
 
-mosaic_settings <- function(divider, offset, expected) {
+mosaic_settings <- function(divider, offset, expected, area, residuals_type) {
   values <- list()
 
   if (!missing(divider)) {
@@ -75,6 +92,12 @@ mosaic_settings <- function(divider, offset, expected) {
   if (!missing(expected)) {
     validate_mosaic_setting_expected(expected)
     values["expected"] <- list(expected)
+  }
+  if (!missing(area)) {
+    values["area"] <- list(validate_mosaic_area(area))
+  }
+  if (!missing(residuals_type)) {
+    values["residuals_type"] <- list(validate_residuals_type(residuals_type))
   }
 
   structure(
@@ -108,7 +131,7 @@ validate_mosaic_setting_offset <- function(offset) {
 }
 
 validate_mosaic_setting_expected <- function(expected) {
-  shortcuts <- c("independence", "saturated", "conditional")
+  shortcuts <- mosaic_model_shortcuts
   valid_shortcut <- FALSE
   if (is.character(expected) && length(expected) == 1L && !is.na(expected)) {
     valid_shortcut <- !is.null(tryCatch(
@@ -118,17 +141,33 @@ validate_mosaic_setting_expected <- function(expected) {
   }
   valid <- is.null(expected) ||
     inherits(expected, "formula") ||
-    valid_shortcut
+    valid_shortcut ||
+    is_expected_table(expected)
 
   if (!valid) {
     stop(
-      "`expected` must be NULL, a formula, or one of ",
+      "`expected` must be NULL, a formula, a table of expected frequencies, ",
+      "or one of ",
       paste(sprintf('"%s"', shortcuts), collapse = ", "),
       ".",
       call. = FALSE
     )
   }
   invisible(expected)
+}
+
+validate_mosaic_area <- function(area) {
+  if (!is.character(area) || length(area) != 1L || is.na(area) ||
+      !area %in% c("observed", "expected")) {
+    stop('`area` must be "observed" or "expected".', call. = FALSE)
+  }
+  area
+}
+
+# `area` argument of the layer constructors: inherit from mosaic_settings()
+# when omitted, otherwise validate the value supplied.
+mosaic_area_param <- function(area, area_missing) {
+  if (area_missing) .mosaic_inherit_setting else validate_mosaic_area(area)
 }
 
 #' @export
